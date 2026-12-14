@@ -5,8 +5,9 @@
 #   1. Ô bị bỏ trống
 #   2. Dòng bị trùng lặp hoàn toàn
 #   3. Mã (cột khoá) bị trùng
-#   4. Số âm ở các cột số (lương, số ngày công... không được âm)
-#   5. Email sai định dạng (không có @ hoặc không có dấu chấm)
+#   4. Số âm ở các cột số (lương, số ngày công... không được âm),
+#      và ô gõ chữ trong cột số (ví dụ cột ngày công có ô ghi "nghỉ phép")
+#   5. Email sai định dạng
 # Sau đó thống kê mô tả các cột số (trung bình, min, max...).
 # =====================================================================
 import pandas as pd
@@ -45,6 +46,51 @@ def thong_tin_chung(bang):
     return pd.DataFrame(danh_sach)
 
 
+def hien_thi(gia_tri):
+    """Đổi giá trị thành chữ để ghi vào thông báo lỗi.
+    Số thực có phần thập phân bằng 0 (ví dụ -5000000.0) thì bỏ ".0" cho dễ đọc."""
+    if isinstance(gia_tri, float) and gia_tri.is_integer():
+        return str(int(gia_tri))
+    return str(gia_tri)
+
+
+def la_cot_so(cot_goc, cot_da_doi):
+    """Coi là cột số nếu quá nửa số ô có dữ liệu là số.
+    cot_goc: cột ban đầu; cot_da_doi: cột sau khi đổi sang số (ô chữ thành NaN)."""
+    so_o_co_du_lieu = cot_goc.notna().sum()
+    so_o_la_so = cot_da_doi.notna().sum()
+    if so_o_co_du_lieu == 0:
+        return False
+    if so_o_la_so * 2 > so_o_co_du_lieu:
+        return True
+    return False
+
+
+def email_hop_le(email):
+    """Email hợp lệ khi:
+    - không có khoảng trắng
+    - có đúng 1 dấu @
+    - phần trước @ không rỗng
+    - phần sau @ có dấu chấm, dấu chấm không nằm ở đầu, ở cuối, không có 2 dấu chấm liền nhau
+    Ví dụ sai: an@@example.com, an@example, a b@x.com, an@.com"""
+    if " " in email:
+        return False
+    if email.count("@") != 1:
+        return False
+    cac_phan = email.split("@")
+    phan_ten = cac_phan[0]
+    phan_mien = cac_phan[1]
+    if phan_ten == "":
+        return False
+    if "." not in phan_mien:
+        return False
+    if phan_mien.startswith(".") or phan_mien.endswith("."):
+        return False
+    if ".." in phan_mien:
+        return False
+    return True
+
+
 def kiem_tra_loi(bang, cot_khoa):
     """Trả về bảng liệt kê từng lỗi: dòng nào (theo số dòng trong Excel), cột nào, lỗi gì.
     Số dòng Excel = chỉ số pandas + 2 (vì dòng 1 là tiêu đề, pandas đếm từ 0)."""
@@ -70,15 +116,28 @@ def kiem_tra_loi(bang, cot_khoa):
         for chi_so in bang_bo_dong_trung.index:
             if ma_trung[chi_so] == True:
                 cac_loi.append({"Dòng Excel": chi_so + 2, "Cột": cot_khoa,
-                                "Lỗi": "Mã bị trùng: " + str(bang.loc[chi_so, cot_khoa])})
+                                "Lỗi": "Mã bị trùng: " + hien_thi(bang.loc[chi_so, cot_khoa])})
 
-    # 4. Số âm ở các cột số
-    for ten_cot in bang.select_dtypes(include="number").columns:
+    # 4. Số âm ở các cột số.
+    #    Cột có lẫn ô chữ (ví dụ "nghỉ phép") thì pandas coi cả cột là cột chữ,
+    #    nên phải tự đổi từng ô sang số: ô nào không đổi được thì là ô chữ.
+    for ten_cot in bang.columns:
+        if ten_cot == cot_khoa:
+            continue
+        cot_da_doi = pd.to_numeric(bang[ten_cot], errors="coerce")   # ô không phải số -> NaN
+        if la_cot_so(bang[ten_cot], cot_da_doi) == False:
+            continue
         for chi_so in bang.index:
-            gia_tri = bang.loc[chi_so, ten_cot]
-            if pd.notna(gia_tri) and gia_tri < 0:
+            gia_tri_goc = bang.loc[chi_so, ten_cot]
+            gia_tri_so = cot_da_doi[chi_so]
+            if pd.isna(gia_tri_goc):
+                continue                      # ô trống đã báo ở bước 1
+            if pd.isna(gia_tri_so):
                 cac_loi.append({"Dòng Excel": chi_so + 2, "Cột": ten_cot,
-                                "Lỗi": "Giá trị âm: " + str(gia_tri)})
+                                "Lỗi": "Không phải số: " + hien_thi(gia_tri_goc)})
+            elif gia_tri_so < 0:
+                cac_loi.append({"Dòng Excel": chi_so + 2, "Cột": ten_cot,
+                                "Lỗi": "Giá trị âm: " + hien_thi(gia_tri_goc)})
 
     # 5. Email sai định dạng (cột nào có chữ "email" trong tên)
     for ten_cot in bang.columns:
@@ -88,7 +147,7 @@ def kiem_tra_loi(bang, cot_khoa):
                 if pd.isna(email):
                     continue                  # ô trống đã báo ở bước 1
                 email = str(email)
-                if "@" not in email or "." not in email:
+                if email_hop_le(email) == False:
                     cac_loi.append({"Dòng Excel": chi_so + 2, "Cột": ten_cot,
                                     "Lỗi": "Email sai định dạng: " + email})
 
@@ -111,9 +170,22 @@ def thong_ke_cot_so(bang):
 
 
 def thong_ke_theo_nhom(bang, cot_nhom, cot_so):
-    """Ví dụ: tổng lương và lương trung bình theo phòng ban."""
+    """Ví dụ: tổng lương và lương trung bình theo phòng ban.
+    Số người đếm cả người bị trống ô lương (dùng size, không dùng count vì count bỏ qua ô trống).
+    Người bị trống ô nhóm (ví dụ chưa ghi phòng ban) được gom vào nhóm "(Trống)" chứ không bị bỏ mất."""
+    bang = bang.copy()
+    bang[cot_nhom] = bang[cot_nhom].fillna("(Trống)")
     nhom = bang.groupby(cot_nhom)
-    ket_qua = nhom[cot_so].agg(["count", "sum", "mean"]).round(0)
-    ket_qua = ket_qua.rename(columns={"count": "Số người", "sum": "Tổng", "mean": "Trung bình"})
+
+    so_nguoi = nhom.size()                       # đếm mọi dòng của nhóm
+    so_o_co_so = nhom[cot_so].count()            # chỉ đếm ô có số
+    so_o_trong = so_nguoi - so_o_co_so
+
+    ket_qua = pd.DataFrame({
+        "Số người": so_nguoi,
+        "Số ô trống": so_o_trong,
+        "Tổng": nhom[cot_so].sum().round(0),
+        "Trung bình": nhom[cot_so].mean().round(0),   # trung bình của các ô có số
+    })
     ket_qua = ket_qua.reset_index()
     return ket_qua

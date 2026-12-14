@@ -51,6 +51,18 @@ def tim_cot_so_chung(cac_bang, cot_chung):
     return cot_so_chung
 
 
+def chuan_hoa_ma(gia_tri):
+    """Đưa mã về dạng chữ để các báo cáo ghép được với nhau, kể cả khi
+    báo cáo này lưu mã dạng số, báo cáo kia lưu dạng chữ.
+    Ví dụ: số 1, số 1.0 và chữ " 1 " đều thành chữ "1"."""
+    if pd.isna(gia_tri):
+        return gia_tri
+    # Excel hay lưu số nguyên thành số thực (1 -> 1.0): bỏ phần ".0"
+    if isinstance(gia_tri, float) and gia_tri.is_integer():
+        gia_tri = int(gia_tri)
+    return str(gia_tri).strip()
+
+
 def so_khop_nhieu_bao_cao(cac_bang, cac_ten, cot_khoa, cot_gia_tri):
     """
     cac_bang    : danh sách các DataFrame (mỗi báo cáo 1 bảng)
@@ -64,6 +76,11 @@ def so_khop_nhieu_bao_cao(cac_bang, cac_ten, cot_khoa, cot_gia_tri):
     # Bước 1: ghép lần lượt các báo cáo theo cột khoá
     for i in range(len(cac_bang)):
         bang = cac_bang[i][[cot_khoa, cot_gia_tri]].copy()
+        # Cột khoá ở các báo cáo có thể khác kiểu (số / chữ): đưa hết về dạng chữ rồi mới ghép
+        cac_ma = []
+        for gia_tri in bang[cot_khoa]:
+            cac_ma.append(chuan_hoa_ma(gia_tri))
+        bang[cot_khoa] = cac_ma
         bang = bang.rename(columns={cot_gia_tri: cac_ten[i]})   # đổi tên cột số tiền thành tên báo cáo
 
         if ket_qua is None:

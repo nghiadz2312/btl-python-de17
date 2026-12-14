@@ -634,8 +634,11 @@ elif trang == "💾 Backup & Tự động hoá":
     st.write("Crawl sách → Thống kê, xuất Excel và biểu đồ → Backup → Gửi email báo cáo")
     if st.button("▶️ Chạy toàn bộ quy trình ngay", type="primary"):
         with st.spinner("Đang chạy..."):
-            tu_dong.quy_trinh_bao_cao()
-        st.success("Đã chạy xong, xem nhật ký bên dưới")
+            thanh_cong = tu_dong.quy_trinh_bao_cao()
+        if thanh_cong == True:
+            st.success("Đã chạy xong, xem nhật ký bên dưới")
+        else:
+            st.error("Quy trình bị lỗi, xem nhật ký bên dưới")
 
     if os.path.exists("output/nhat_ky.txt"):
         st.write("**Nhật ký chạy (20 dòng gần nhất)**")

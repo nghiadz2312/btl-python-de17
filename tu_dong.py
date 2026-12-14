@@ -39,6 +39,8 @@ def ghi_log(noi_dung):
 
 
 def quy_trinh_bao_cao():
+    """Chạy lần lượt 4 bước. Trả về True nếu chạy xong hết, False nếu có bước bị lỗi
+    (lỗi được ghi vào nhật ký, giao diện dựa vào giá trị trả về để báo cho đúng)."""
     ghi_log("===== BẮT ĐẦU QUY TRÌNH TỰ ĐỘNG =====")
     try:
         # 1. Crawl
@@ -70,8 +72,10 @@ def quy_trinh_bao_cao():
                                         [FILE_BAO_CAO, FILE_BIEU_DO], chi_luu_file)
         ghi_log(thong_bao)
         ghi_log("===== HOÀN THÀNH =====")
+        return True
     except Exception as loi:
         ghi_log("LỖI: " + str(loi))
+        return False
 
 
 if __name__ == "__main__":
