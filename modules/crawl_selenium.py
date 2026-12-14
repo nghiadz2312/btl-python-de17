@@ -13,13 +13,40 @@ import os
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
+from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.common.exceptions import TimeoutException
 import pandas as pd
 
 URL_QUOTE_JS = "https://quotes.toscrape.com/js/"       # trang hiện dữ liệu bằng JavaScript
-URL_DANG_NHAP = "https://quotes.toscrape.com/login"    # trang đăng nhập (giả lập web nội bộ)
+
+# Các trang đăng nhập có sẵn để thử (giả lập website nội bộ).
+# Mỗi trang cần biết: địa chỉ, cách tìm ô tài khoản, ô mật khẩu, nút đăng nhập,
+# dấu hiệu đăng nhập thành công và phần dữ liệu cần lấy. Tất cả viết bằng CSS selector:
+#   "#username"            -> thẻ có id="username"
+#   "button[type='submit']" -> thẻ button có thuộc tính type="submit"
+#   "div.quote span.text"  -> thẻ span class="text" nằm trong thẻ div class="quote"
+CAC_TRANG_DANG_NHAP = {
+    "quotes.toscrape.com": {
+        "url": "https://quotes.toscrape.com/login",
+        "o_tai_khoan": "#username",
+        "o_mat_khau": "#password",
+        "nut_dang_nhap": "input[type='submit']",
+        "dau_hieu_thanh_cong": "a[href='/logout']",
+        "du_lieu": "div.quote span.text",
+        "tai_khoan_thu": "nhập tài khoản, mật khẩu bất kỳ",
+    },
+    "the-internet.herokuapp.com": {
+        "url": "https://the-internet.herokuapp.com/login",
+        "o_tai_khoan": "#username",
+        "o_mat_khau": "#password",
+        "nut_dang_nhap": "button[type='submit']",
+        "dau_hieu_thanh_cong": "a[href='/logout']",
+        "du_lieu": "div.example h2, div.example h4",
+        "tai_khoan_thu": "tomsmith / SuperSecretPassword!",
+    },
+}
 
 # Đường dẫn Chromium và driver trên máy chủ Linux (Streamlit Cloud)
 CHROMIUM_TREN_MAY_CHU = "/usr/bin/chromium"
@@ -108,37 +135,76 @@ def crawl_quote(so_trang_toi_da, chay_an):
     return bang
 
 
-def dang_nhap_va_crawl(ten_dang_nhap, mat_khau, chay_an):
-    """Tự động đăng nhập vào website rồi lấy dữ liệu.
-    Minh hoạ cho việc lấy dữ liệu từ website NỘI BỘ (phải đăng nhập mới xem được).
-    Trang mẫu chấp nhận mọi tài khoản/mật khẩu không rỗng.
-    Trả về (đăng nhập thành công hay không, bảng dữ liệu)."""
+def tim_phan_tu(cho, css):
+    """Chờ tối đa 10 giây đến khi trên trang có phần tử khớp CSS selector.
+    Không thấy (hoặc viết selector sai) thì trả về None."""
+    try:
+        phan_tu = cho.until(EC.presence_of_element_located((By.CSS_SELECTOR, css)))
+    except Exception:
+        return None
+    return phan_tu
+
+
+def dang_nhap_va_lay_du_lieu(cau_hinh, ten_dang_nhap, mat_khau, chay_an):
+    """Tự động đăng nhập vào 1 trang web rồi lấy dữ liệu.
+    cau_hinh: từ điển gồm địa chỉ trang và CSS selector các ô, nút (xem CAC_TRANG_DANG_NHAP).
+    Trả về (đăng nhập thành công hay không, bảng dữ liệu, câu thông báo)."""
+    bang_rong = pd.DataFrame()
     trinh_duyet = tao_trinh_duyet(chay_an)
 
     try:
-        trinh_duyet.get(URL_DANG_NHAP)
+        # 1. Mở trang đăng nhập
+        try:
+            trinh_duyet.get(cau_hinh["url"])
+        except Exception:
+            ket_qua = (False, bang_rong, "Không mở được trang " + cau_hinh["url"])
+            return ket_qua
         cho = WebDriverWait(trinh_duyet, 10)
 
-        # Gõ tài khoản, mật khẩu vào ô nhập rồi bấm nút Login
-        o_ten = cho.until(EC.presence_of_element_located((By.ID, "username")))
+        # 2. Tìm ô tài khoản, ô mật khẩu, nút đăng nhập
+        o_ten = tim_phan_tu(cho, cau_hinh["o_tai_khoan"])
+        if o_ten is None:
+            ket_qua = (False, bang_rong, "Không tìm thấy ô tài khoản: " + cau_hinh["o_tai_khoan"])
+            return ket_qua
+        o_mat_khau = tim_phan_tu(cho, cau_hinh["o_mat_khau"])
+        if o_mat_khau is None:
+            ket_qua = (False, bang_rong, "Không tìm thấy ô mật khẩu: " + cau_hinh["o_mat_khau"])
+            return ket_qua
+        nut = tim_phan_tu(cho, cau_hinh["nut_dang_nhap"])
+        if nut is None:
+            ket_qua = (False, bang_rong, "Không tìm thấy nút đăng nhập: " + cau_hinh["nut_dang_nhap"])
+            return ket_qua
+
+        # 3. Gõ tài khoản, mật khẩu rồi bấm nút.
+        # Nếu nút bị phần khác của trang che mất, không bấm được thì nhấn Enter ở ô mật khẩu.
         o_ten.send_keys(ten_dang_nhap)
-        o_mat_khau = trinh_duyet.find_element(By.ID, "password")
         o_mat_khau.send_keys(mat_khau)
-        nut_login = trinh_duyet.find_element(By.CSS_SELECTOR, "input[type='submit']")
-        nut_login.click()
-
-        # Đăng nhập thành công thì trang mới xuất hiện link "Logout".
-        # Phải CHỜ trang mới tải xong, nếu tìm ngay sau khi bấm sẽ chưa thấy.
         try:
-            cho.until(EC.presence_of_element_located((By.LINK_TEXT, "Logout")))
-        except TimeoutException:
-            # Chờ 10 giây vẫn không thấy Logout -> đăng nhập thất bại
-            ket_qua_that_bai = (False, pd.DataFrame())
-            return ket_qua_that_bai
+            nut.click()
+        except Exception:
+            o_mat_khau.send_keys(Keys.ENTER)
 
-        du_lieu = lay_quote_tren_trang(trinh_duyet, 1)
-        bang = pd.DataFrame(du_lieu)
-        ket_qua_thanh_cong = (True, bang)
-        return ket_qua_thanh_cong
+        # 4. Chờ dấu hiệu đăng nhập thành công (ví dụ link Logout).
+        # Phải CHỜ trang mới tải xong, nếu tìm ngay sau khi bấm sẽ chưa thấy.
+        dau_hieu = tim_phan_tu(cho, cau_hinh["dau_hieu_thanh_cong"])
+        if dau_hieu is None:
+            ket_qua = (False, bang_rong, "Đăng nhập thất bại: sai tài khoản hoặc mật khẩu")
+            return ket_qua
+
+        # 5. Lấy chữ trong các phần tử khớp selector dữ liệu
+        try:
+            cac_phan_tu = trinh_duyet.find_elements(By.CSS_SELECTOR, cau_hinh["du_lieu"])
+        except Exception:
+            cac_phan_tu = []
+        danh_sach = []
+        so_thu_tu = 1
+        for phan_tu in cac_phan_tu:
+            noi_dung = phan_tu.text.strip()
+            if noi_dung != "":
+                danh_sach.append({"STT": so_thu_tu, "Nội dung": noi_dung})
+                so_thu_tu = so_thu_tu + 1
+        bang = pd.DataFrame(danh_sach)
+        ket_qua = (True, bang, "Đăng nhập thành công, lấy được " + str(len(bang)) + " dòng dữ liệu")
+        return ket_qua
     finally:
         trinh_duyet.quit()

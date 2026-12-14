@@ -206,25 +206,52 @@ elif trang == "🌐 Crawl dữ liệu web":
 
     # ----- Tab 3: Đăng nhập -----
     with tab3:
-        st.write("Website nội bộ (giả lập): **quotes.toscrape.com/login**")
-        ten_dang_nhap = st.text_input("Tài khoản", value="sinhvien.tlu")
-        mat_khau = st.text_input("Mật khẩu", value="123456", type="password")
+        TRANG_TU_NHAP = "Trang khác (tự nhập)"
+        cac_lua_chon = []
+        for ten in crawl_selenium.CAC_TRANG_DANG_NHAP:
+            cac_lua_chon.append(ten)
+        cac_lua_chon.append(TRANG_TU_NHAP)
+        ten_trang = st.selectbox("Trang web", cac_lua_chon)
+
+        if ten_trang == TRANG_TU_NHAP:
+            # Người dùng tự nhập địa chỉ trang và CSS selector của các ô, nút
+            cau_hinh = {}
+            cau_hinh["url"] = st.text_input("Địa chỉ trang đăng nhập", placeholder="https://...")
+            cac_cot = st.columns(2)
+            cot1 = cac_cot[0]
+            cot2 = cac_cot[1]
+            cau_hinh["o_tai_khoan"] = cot1.text_input("Ô tài khoản (CSS selector)", value="#username")
+            cau_hinh["o_mat_khau"] = cot2.text_input("Ô mật khẩu (CSS selector)", value="#password")
+            cau_hinh["nut_dang_nhap"] = cot1.text_input("Nút đăng nhập (CSS selector)", value="button[type='submit']")
+            cau_hinh["dau_hieu_thanh_cong"] = cot2.text_input("Dấu hiệu đăng nhập thành công (CSS selector)", value="a[href*='logout']")
+            cau_hinh["du_lieu"] = st.text_input("Dữ liệu cần lấy (CSS selector)", value="h1, h2, h3")
+        else:
+            cau_hinh = crawl_selenium.CAC_TRANG_DANG_NHAP[ten_trang]
+            st.write("Địa chỉ: **" + cau_hinh["url"] + "** · Tài khoản thử: " + cau_hinh["tai_khoan_thu"])
+
+        ten_dang_nhap = st.text_input("Tài khoản")
+        mat_khau = st.text_input("Mật khẩu", type="password")
         hien_chrome_dn = False
         if DANG_CHAY_TREN_MAY_CHU == False:
             hien_chrome_dn = st.checkbox("Hiện cửa sổ Chrome", value=False, key="hien_chrome_dn")
-        if st.button("Đăng nhập và lấy dữ liệu", type="primary"):
+
+        if st.button("Đăng nhập và lấy dữ liệu", type="primary", key="nut_dang_nhap"):
             if ten_dang_nhap == "" or mat_khau == "":
                 st.warning("Vui lòng nhập tài khoản và mật khẩu")
+            elif cau_hinh["url"].startswith("http://") == False and cau_hinh["url"].startswith("https://") == False:
+                st.warning("Địa chỉ trang phải bắt đầu bằng http:// hoặc https://")
             else:
                 with st.spinner("Đang đăng nhập..."):
-                    ket_qua = crawl_selenium.dang_nhap_va_crawl(ten_dang_nhap, mat_khau, hien_chrome_dn == False)
+                    ket_qua = crawl_selenium.dang_nhap_va_lay_du_lieu(cau_hinh, ten_dang_nhap, mat_khau, hien_chrome_dn == False)
                 thanh_cong = ket_qua[0]
                 bang_du_lieu = ket_qua[1]
+                thong_bao = ket_qua[2]
                 if thanh_cong == True:
-                    st.success("Đăng nhập thành công, lấy được " + str(len(bang_du_lieu)) + " dòng dữ liệu")
-                    st.dataframe(bang_du_lieu, hide_index=True, width="stretch")
+                    st.success(thong_bao)
+                    if len(bang_du_lieu) > 0:
+                        st.dataframe(bang_du_lieu, hide_index=True, width="stretch")
                 else:
-                    st.error("Đăng nhập thất bại")
+                    st.error(thong_bao)
 
     # ----- Tab 4: So sánh -----
     with tab4:
