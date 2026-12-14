@@ -76,4 +76,5 @@ btl-python-de17/
 - `requirements.txt`: các thư viện Python máy chủ sẽ cài.
 - `packages.txt`: phần mềm Linux máy chủ sẽ cài (Chromium và driver cho Selenium).
 - `modules/crawl_selenium.py` tự nhận biết khi chạy trên máy chủ để dùng Chromium và luôn chạy ẩn.
-- Bản online không cấu hình Gmail, trang Gửi email chạy ở chế độ lưu file `.eml`.
+- Thông tin email của bản online khai báo ở **Settings → Secrets** của app (cùng các biến như file `.env`),
+  thêm `EMAIL_MA_XAC_NHAN`: phải nhập đúng mã này trên giao diện mới gửi email thật được.
