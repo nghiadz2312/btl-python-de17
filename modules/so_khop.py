@@ -24,6 +24,33 @@ def tim_ma_trung(bang, cot_khoa):
     return bi_trung
 
 
+def tim_cot_chung(cac_bang):
+    """Trả về danh sách tên cột mà báo cáo nào cũng có."""
+    cot_chung = []
+    for ten_cot in cac_bang[0].columns:
+        co_o_tat_ca = True
+        for bang in cac_bang:
+            if ten_cot not in bang.columns:
+                co_o_tat_ca = False
+        if co_o_tat_ca == True:
+            cot_chung.append(ten_cot)
+    return cot_chung
+
+
+def tim_cot_so_chung(cac_bang, cot_chung):
+    """Trong các cột chung, giữ lại những cột là cột số ở tất cả báo cáo
+    (chỉ cột số mới so sánh lớn nhỏ, tính chênh lệch được)."""
+    cot_so_chung = []
+    for ten_cot in cot_chung:
+        la_cot_so = True
+        for bang in cac_bang:
+            if pd.api.types.is_numeric_dtype(bang[ten_cot]) == False:
+                la_cot_so = False
+        if la_cot_so == True:
+            cot_so_chung.append(ten_cot)
+    return cot_so_chung
+
+
 def so_khop_nhieu_bao_cao(cac_bang, cac_ten, cot_khoa, cot_gia_tri):
     """
     cac_bang    : danh sách các DataFrame (mỗi báo cáo 1 bảng)

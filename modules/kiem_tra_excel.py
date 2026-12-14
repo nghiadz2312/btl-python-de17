@@ -18,6 +18,19 @@ def doc_excel(duong_dan_hoac_file):
     return bang
 
 
+def thieu_dong_tieu_de(bang):
+    """Kiểm tra dòng đầu tiên của file có phải là tên cột không.
+    Nếu phía trên bảng có dòng tiêu đề, dòng trống... thì pandas không tìm thấy tên cột
+    và tự đặt tên "Unnamed: 0", "Unnamed: 1"... Từ một nửa số cột trở lên như vậy thì coi là sai định dạng."""
+    so_cot_khong_ten = 0
+    for ten_cot in bang.columns:
+        if str(ten_cot).startswith("Unnamed"):
+            so_cot_khong_ten = so_cot_khong_ten + 1
+    if so_cot_khong_ten * 2 >= len(bang.columns):
+        return True
+    return False
+
+
 def thong_tin_chung(bang):
     """Số dòng, số cột, kiểu dữ liệu và số ô trống của từng cột."""
     danh_sach = []

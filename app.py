@@ -332,10 +332,28 @@ elif trang == "🔍 So khớp báo cáo":
     cac_ten = []
 
     if nguon == "Tải file Excel lên":
+        nut_tai_file("data/bao_cao_ban_hang.xlsx", "⬇️ Tải file mẫu")
         cac_file = st.file_uploader("Chọn từ 2 file Excel trở lên", type=["xlsx"], accept_multiple_files=True)
         for file in cac_file:
-            cac_bang.append(pd.read_excel(file))
-            cac_ten.append(file.name.replace(".xlsx", ""))
+            ten = file.name.replace(".xlsx", "")
+            # Cùng 1 file chọn 2 lần thì chỉ lấy 1 lần
+            if ten in cac_ten:
+                st.warning("File " + file.name + " bị chọn 2 lần, chỉ lấy 1 lần")
+                continue
+            # File hỏng hoặc không phải Excel thật thì báo lỗi và bỏ qua file đó
+            try:
+                bang = pd.read_excel(file)
+            except Exception:
+                st.error("Không đọc được file " + file.name)
+                continue
+            if len(bang) == 0:
+                st.error("File " + file.name + " không có dữ liệu")
+                continue
+            if kiem_tra_excel.thieu_dong_tieu_de(bang) == True:
+                st.error("File " + file.name + ": dòng đầu tiên phải là tên cột")
+                continue
+            cac_bang.append(bang)
+            cac_ten.append(ten)
     else:
         if os.path.exists("data/bao_cao_ban_hang.xlsx") == False:
             st.warning("Chưa có dữ liệu mẫu.")
@@ -345,23 +363,30 @@ elif trang == "🔍 So khớp báo cáo":
             cac_bang.append(pd.read_excel("data/bao_cao_kho.xlsx"))
             cac_ten = ["Bán hàng", "Kế toán", "Kho"]
 
+    # Cột khoá: cột mà báo cáo nào cũng có. Cột giá trị: phải là cột số ở mọi báo cáo
+    cot_chung = []
+    cot_so_chung = []
     if len(cac_bang) >= 2:
-        # Chỉ cho chọn những cột mà báo cáo nào cũng có
-        cot_chung = []
-        for ten_cot in cac_bang[0].columns:
-            co_o_tat_ca = True
-            for bang in cac_bang:
-                if ten_cot not in bang.columns:
-                    co_o_tat_ca = False
-            if co_o_tat_ca == True:
-                cot_chung.append(ten_cot)
+        cot_chung = so_khop.tim_cot_chung(cac_bang)
+        cot_so_chung = so_khop.tim_cot_so_chung(cac_bang, cot_chung)
+        if len(cot_chung) == 0:
+            st.error("Các file không có cột nào cùng tên, không so khớp được")
+        elif len(cot_so_chung) == 0:
+            st.error("Các file không có cột số nào cùng tên để so sánh")
+    elif nguon == "Tải file Excel lên" and len(cac_bang) == 1:
+        st.info("Cần ít nhất 2 file để so khớp.")
 
+    if len(cot_chung) > 0 and len(cot_so_chung) > 0:
         cac_cot = st.columns(2)
         cot1 = cac_cot[0]
         cot2 = cac_cot[1]
         cot_khoa = cot1.selectbox("Cột khoá", cot_chung, index=0)
-        vi_tri_mac_dinh = len(cot_chung) - 1
-        cot_gia_tri = cot2.selectbox("Cột giá trị cần so sánh", cot_chung, index=vi_tri_mac_dinh)
+        vi_tri_mac_dinh = len(cot_so_chung) - 1
+        cot_gia_tri = cot2.selectbox("Cột giá trị cần so sánh", cot_so_chung, index=vi_tri_mac_dinh)
+
+        # Ghi lại đầu vào hiện tại (tên các file + 2 cột đã chọn).
+        # Đổi file hoặc đổi cột thì kết quả so khớp cũ không còn đúng nên không hiện nữa.
+        dau_vao = ", ".join(cac_ten) + " | " + str(cot_khoa) + " | " + str(cot_gia_tri)
 
         with st.expander("Xem dữ liệu các báo cáo"):
             cac_tab = st.tabs(cac_ten)
@@ -369,17 +394,34 @@ elif trang == "🔍 So khớp báo cáo":
                 cac_tab[i].dataframe(cac_bang[i], hide_index=True, width="stretch")
 
         if st.button("🔍 So khớp", type="primary"):
-            # Cảnh báo nếu báo cáo nào có mã bị trùng
-            for i in range(len(cac_bang)):
-                bi_trung = so_khop.tim_ma_trung(cac_bang[i], cot_khoa)
-                if len(bi_trung) > 0:
-                    st.warning("Báo cáo " + cac_ten[i] + " có " + str(len(bi_trung)) + " dòng trùng mã, kết quả có thể bị lặp")
+            if cot_khoa == cot_gia_tri:
+                st.error("Cột khoá và cột giá trị phải khác nhau")
+            else:
+                cac_bang_hop_le = []
+                for i in range(len(cac_bang)):
+                    bang = cac_bang[i]
+                    # Dòng để trống cột khoá thì không biết ghép với dòng nào: báo và bỏ qua
+                    so_dong_trong = bang[cot_khoa].isna().sum()
+                    if so_dong_trong > 0:
+                        st.warning("Báo cáo " + cac_ten[i] + " có " + str(so_dong_trong) + " dòng trống cột " + str(cot_khoa) + ", đã bỏ qua")
+                        bang = bang[bang[cot_khoa].notna()]
+                    # Cảnh báo nếu báo cáo có mã bị trùng
+                    bi_trung = so_khop.tim_ma_trung(bang, cot_khoa)
+                    if len(bi_trung) > 0:
+                        st.warning("Báo cáo " + cac_ten[i] + " có " + str(len(bi_trung)) + " dòng trùng mã, kết quả có thể bị lặp")
+                    cac_bang_hop_le.append(bang)
 
-            ket_qua = so_khop.so_khop_nhieu_bao_cao(cac_bang, cac_ten, cot_khoa, cot_gia_tri)
-            so_khop.xuat_ket_qua_so_khop(ket_qua, FILE_KET_QUA_SO_KHOP)
-            st.session_state["ket_qua_so_khop"] = ket_qua
+                ket_qua = so_khop.so_khop_nhieu_bao_cao(cac_bang_hop_le, cac_ten, cot_khoa, cot_gia_tri)
+                so_khop.xuat_ket_qua_so_khop(ket_qua, FILE_KET_QUA_SO_KHOP)
+                st.session_state["ket_qua_so_khop"] = ket_qua
+                st.session_state["dau_vao_so_khop"] = dau_vao
 
+        co_ket_qua = False
         if "ket_qua_so_khop" in st.session_state:
+            if st.session_state["dau_vao_so_khop"] == dau_vao:
+                co_ket_qua = True
+
+        if co_ket_qua == True:
             ket_qua = st.session_state["ket_qua_so_khop"]
             tom_tat = so_khop.tom_tat_so_khop(ket_qua)
             cac_cot = st.columns(len(tom_tat) + 1)
@@ -398,8 +440,6 @@ elif trang == "🔍 So khớp báo cáo":
             st.dataframe(gan_bieu_tuong_trang_thai(bang_hien), hide_index=True, width="stretch",
                          column_config=cau_hinh_cot)
             nut_tai_file(FILE_KET_QUA_SO_KHOP, "⬇️ Tải kết quả so khớp (Excel)")
-    elif nguon == "Tải file Excel lên":
-        st.info("Cần ít nhất 2 file để so khớp.")
 
 
 # =====================================================================
@@ -413,7 +453,18 @@ elif trang == "🧾 Kiểm tra file Excel":
     if nguon == "Tải file Excel lên":
         file = st.file_uploader("Chọn file Excel", type=["xlsx"])
         if file is not None:
-            bang = kiem_tra_excel.doc_excel(file)
+            # File hỏng hoặc không phải Excel thật thì báo lỗi
+            try:
+                bang = kiem_tra_excel.doc_excel(file)
+            except Exception:
+                st.error("Không đọc được file " + file.name)
+            if bang is not None:
+                if len(bang) == 0:
+                    st.error("File " + file.name + " không có dữ liệu")
+                    bang = None
+                elif kiem_tra_excel.thieu_dong_tieu_de(bang) == True:
+                    st.error("File " + file.name + ": dòng đầu tiên phải là tên cột")
+                    bang = None
     else:
         if os.path.exists("data/bang_luong_nhan_vien.xlsx"):
             bang = kiem_tra_excel.doc_excel("data/bang_luong_nhan_vien.xlsx")
