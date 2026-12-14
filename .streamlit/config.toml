@@ -1,0 +1,6 @@
+# Cấu hình giao diện Streamlit
+[client]
+toolbarMode = "minimal"      # ẩn nút Deploy, chỉ giữ menu cơ bản
+
+[theme]
+primaryColor = "#257de0"     # màu chủ đạo: xanh dương (trùng màu biểu đồ)

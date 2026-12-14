@@ -1,0 +1,16 @@
+# Môi trường ảo và file tạm của Python
+.venv/
+__pycache__/
+
+# Mật khẩu email: KHÔNG đưa lên GitHub
+.env
+
+# Kết quả sinh ra khi chạy chương trình
+output/
+backup/
+
+# File của macOS và Word
+.DS_Store
+~$*
+*.docx
+*.pptx
